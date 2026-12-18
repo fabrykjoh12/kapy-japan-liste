@@ -455,8 +455,10 @@ export function BucketApp() {
     if (m) {
       c = m[1];
       writeStore("kb_code", c);
+    } else if (c) {
+      // Keep the code in the address so "Add to Home Screen" saves a link that opens the list directly.
       try {
-        window.history.replaceState(null, "", window.location.pathname);
+        window.history.replaceState(null, "", window.location.pathname + window.location.search + "#k=" + c);
       } catch {
         /* ignore */
       }
@@ -640,6 +642,18 @@ export function BucketApp() {
 
   const visible = all.filter((i) => (cat === "alle" || i.category === cat) && (!city || i.city === city) && !(hideDone && i.done_at));
 
+  const doneDays = useMemo(() => {
+    const m = new Map<string, Item[]>();
+    all.forEach((i) => {
+      if (!i.done_at) return;
+      const day = ymd(new Date(i.done_at));
+      const l = m.get(day);
+      if (l) l.push(i);
+      else m.set(day, [i]);
+    });
+    return Array.from(m.entries()).sort((a, b) => (a[0] < b[0] ? 1 : -1));
+  }, [all]);
+
   let level = LEVEL_AT.filter((n) => doneCount >= n).length - 1;
   if (all.length > 0 && doneCount >= all.length) level = 5;
   const nextAt = level < 4 ? LEVEL_AT[level + 1] : level === 4 ? all.length : null;
@@ -732,6 +746,11 @@ export function BucketApp() {
       return;
     }
     writeStore("kb_code", m[1]);
+    try {
+      window.history.replaceState(null, "", window.location.pathname + window.location.search + "#k=" + m[1]);
+    } catch {
+      /* ignore */
+    }
     setErr(null);
     setCode(m[1]);
   };
@@ -877,6 +896,29 @@ export function BucketApp() {
                 ))}
               </div>
               <div className="kb-sec">
+                <h2>Det vi har gjort</h2>
+                <span>{doneCount}</span>
+              </div>
+              {doneDays.length ? (
+                doneDays.map(([day, list]) => (
+                  <section className="kb-day" key={day}>
+                    <h3>{dayLabel(day)}</h3>
+                    <div className="kb-list">
+                      {list.map((i) => (
+                        <div key={i.id}>
+                          <ItemRow item={i} pics={byItem.get(i.id) ?? NO_PICS} rates={byRate.get(i.id) ?? NO_RATES} code={code} onOpen={() => setSheet({ item: i, isNew: false })} onStamp={() => stamp(i)} />
+                          {(byRate.get(i.id) ?? NO_RATES).filter((r) => r.comment).map((r) => (
+                            <p className="kb-quote" key={r.who}><b>{r.who}:</b> {r.comment}</p>
+                          ))}
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                ))
+              ) : (
+                <p className="kb-empty">Ingenting stemplet ennå. Det første stempelet venter!</p>
+              )}
+              <div className="kb-sec">
                 <h2>Bildene våre</h2>
                 <span>{photos.length}</span>
               </div>
@@ -891,6 +933,10 @@ export function BucketApp() {
               ) : (
                 <p className="kb-empty">Ingen bilder ennå. Åpne en ting på lista og legg til det første.</p>
               )}
+              <p className="kb-foot">
+                Du stempler som {who}.{" "}
+                <button type="button" className="kb-link" onClick={() => { writeStore("kb_who", ""); setWho(null); }}>Bytt person</button>
+              </p>
             </>
           )}
         </div>
@@ -969,7 +1015,12 @@ export function BucketApp() {
             onAddPics={(files) => void addPics(sheet.item.id, files)}
             onDelPic={(p) => void delPic(p)}
             onClose={() => setSheet(null)}
-            onSave={(it) => { setSheet(null); void save(it); }}
+            onSave={(it) => {
+              setSheet(null);
+              // The sheet never edits the stamp, so keep whatever the stamp is right now (the other phone may have changed it).
+              const cur = all.find((x) => x.id === it.id);
+              void save(cur ? { ...it, done_at: cur.done_at, done_by: cur.done_by } : it);
+            }}
             onDelete={(id) => { setSheet(null); void remove(id); }}
           />
         ) : null}

@@ -130,6 +130,9 @@ span.kb-view-img{width:200px;height:200px}
 .kb-confetti i{position:absolute;top:-24px;width:10px;height:16px;border-radius:3px;animation:kb-fall 2.4s linear forwards}
 @keyframes kb-fall{to{transform:translateY(110vh) rotate(540deg)}}
 .kb-pick .kb-pick-info{text-align:center}
+.kb-quote{margin:4px 14px 0;font-size:14px;font-weight:600;color:#7A5A55}
+.kb-foot{text-align:center;margin:26px 0 0;color:#7A5A55;font-weight:700}
+.kb .kb-link{color:#BE2E62;font-weight:800;text-decoration:underline;min-height:44px;padding:0 6px}
 .kb :focus-visible{outline:3px solid #BE2E62;outline-offset:2px}
 @media (prefers-reduced-motion:reduce){.kb *,.kb *::before,.kb *::after{animation:none!important;transition:none!important}}
 `;
