@@ -1,0 +1,7 @@
+{
+  "name": "kapy-japan-liste",
+  "private": true,
+  "scripts": { "build": "esbuild src/main.tsx --bundle --minify --jsx=automatic --target=es2019 --outfile=app.js", "typecheck": "tsc --noEmit" },
+  "dependencies": { "react": "^19.0.0", "react-dom": "^19.0.0" },
+  "devDependencies": { "esbuild": "^0.25.0", "typescript": "^5.6.0", "@types/react": "^19.0.0", "@types/react-dom": "^19.0.0" }
+}
