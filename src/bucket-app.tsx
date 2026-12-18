@@ -21,6 +21,8 @@ type Item = {
   note: string | null;
   sort: number;
   info?: string | null;
+  extra?: boolean;
+  subs?: string[] | null;
 };
 
 type Photo = { id: string; item_id: string; file: string; added_by: string | null; created_at: string };
@@ -110,7 +112,8 @@ const CATS = [
   { id: "shopping", label: "Shopping", icon: "🛍️" },
   { id: "romantisk", label: "Romantisk", icon: "❤️" },
 ];
-const CITIES = ["Osaka", "Kyoto", "Nara"];
+const CITY_ORDER = ["Osaka", "Kyoto", "Nara", "Kobe", "Uji", "Himeji"];
+const CITY_ICON: Record<string, string> = { Osaka: "🐙", Kyoto: "⛩", Nara: "🦌", Kobe: "🚤", Uji: "🍵", Himeji: "🏯" };
 const ICONS = [
   "🌸", "🏯", "⛩️", "🗼", "🎋", "🦌", "🏮", "🌃",
   "♨️", "👘", "🎢", "🎤", "📸", "🕹️", "🍵", "🐶",
@@ -244,6 +247,7 @@ function ItemRow({ item, pics, rates, code, onOpen, onStamp }: { item: Item; pic
           <span className="kb-tags">
             {item.city ? <span className="kb-tag">{item.city}</span> : null}
             {item.needs_booking && !done ? <span className="kb-tag book">Må bestilles</span> : null}
+            {item.extra && !done ? <span className="kb-tag extra">Ekstra idé</span> : null}
             {item.planned_date && !done ? <span className="kb-tag date">{dayLabel(item.planned_date)}</span> : null}
             {done && item.done_by ? <span className="kb-tag">Stemplet av {item.done_by}</span> : null}
             {pics.length ? <span className="kb-tag">📷 {pics.length}</span> : null}
@@ -284,6 +288,14 @@ function Sheet({
         {!isNew ? (
           <div className="kb-info">
             {d.info ? <p>{d.info}</p> : null}
+            {d.subs && d.subs.length ? (
+              <>
+                <b className="kb-subs-h">Gjør dette her</b>
+                <ul className="kb-subs">
+                  {d.subs.map((t) => <li key={t}>{t}</li>)}
+                </ul>
+              </>
+            ) : null}
             <a href={mapsUrl(d)} target="_blank" rel="noopener noreferrer">Finn i Google Maps ↗</a>
           </div>
         ) : null}
@@ -354,7 +366,7 @@ function Sheet({
             By
             <select value={d.city ?? ""} onChange={(e) => set({ city: e.target.value || null })}>
               <option value="">Ingen / overalt</option>
-              {CITIES.map((c) => <option key={c} value={c}>{c}</option>)}
+              {(d.city && !CITY_ORDER.includes(d.city) ? [...CITY_ORDER, d.city] : CITY_ORDER).map((c) => <option key={c} value={c}>{c}</option>)}
             </select>
           </label>
         </div>
@@ -439,6 +451,8 @@ export function BucketApp() {
   const [cat, setCat] = useState("alle");
   const [city, setCity] = useState<string | null>(null);
   const [hideDone, setHideDone] = useState(false);
+  const [hideExtra, setHideExtra] = useState(false);
+  const [groupBy, setGroupBy] = useState<"cat" | "city">("cat");
   const [sheet, setSheet] = useState<{ item: Item; isNew: boolean } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [photos, setPhotos] = useState<Photo[]>([]);
@@ -465,6 +479,7 @@ export function BucketApp() {
     }
     setCode(c);
     setWho(readStore("kb_who"));
+    if (readStore("kb_group") === "city") setGroupBy("city");
     const cached = readStore("kb_items");
     if (cached) {
       try {
@@ -634,13 +649,27 @@ export function BucketApp() {
   };
 
   const all = useMemo(() => items ?? [], [items]);
+  // Extra ideas only count toward the totals once they are stamped, so the list never feels like homework.
+  const counted = useMemo(() => all.filter((i) => !i.extra || i.done_at), [all]);
   const doneCount = all.filter((i) => i.done_at).length;
-  const pct = all.length ? Math.round((doneCount / all.length) * 100) : 0;
+  const total = counted.length;
+  const pct = total ? Math.round((doneCount / total) * 100) : 0;
+  const cityList = useMemo(() => {
+    const found = Array.from(new Set(all.map((i) => i.city).filter((c): c is string => !!c)));
+    return [...CITY_ORDER.filter((c) => found.includes(c)), ...found.filter((c) => !CITY_ORDER.includes(c)).sort()];
+  }, [all]);
 
   const today = mounted ? ymd(new Date()) : TRIP_END;
   const daysLeft = Math.round((fromYmd(TRIP_END).getTime() - fromYmd(today).getTime()) / 86400000);
 
-  const visible = all.filter((i) => (cat === "alle" || i.category === cat) && (!city || i.city === city) && !(hideDone && i.done_at));
+  const visible = all.filter((i) => (cat === "alle" || i.category === cat) && (!city || i.city === city) && !(hideDone && i.done_at) && !(hideExtra && i.extra && !i.done_at));
+
+  const groups: { key: string; label: string; icon: string; has: (i: Item) => boolean }[] = groupBy === "city"
+    ? [
+        ...cityList.map((c) => ({ key: c, label: c, icon: CITY_ICON[c] ?? "🗺", has: (i: Item) => i.city === c })),
+        { key: "overalt", label: "Hvor som helst", icon: "🗺", has: (i: Item) => !i.city },
+      ]
+    : CATS.map((c) => ({ key: c.id, label: c.label, icon: c.icon, has: (i: Item) => i.category === c.id }));
 
   const doneDays = useMemo(() => {
     const m = new Map<string, Item[]>();
@@ -655,13 +684,13 @@ export function BucketApp() {
   }, [all]);
 
   let level = LEVEL_AT.filter((n) => doneCount >= n).length - 1;
-  if (all.length > 0 && doneCount >= all.length) level = 5;
-  const nextAt = level < 4 ? LEVEL_AT[level + 1] : level === 4 ? all.length : null;
+  if (total > 0 && doneCount >= total) level = 5;
+  const nextAt = level < 4 ? LEVEL_AT[level + 1] : level === 4 ? total : null;
 
   const badges = useMemo<Badge[]>(() => {
     const done = all.filter((i) => i.done_at);
     const cnt = (f: (i: Item) => boolean) => done.filter(f).length;
-    const tot = (f: (i: Item) => boolean) => all.filter(f).length;
+    const tot = (f: (i: Item) => boolean) => counted.filter(f).length;
     const cat = (c: string) => (i: Item) => i.category === c;
     const inCity = (c: string) => (i: Item) => i.city === c;
     const holy = (i: Item) => HOLY.includes((i.icon ?? "").replace(/\uFE0F/g, ""));
@@ -681,10 +710,10 @@ export function BucketApp() {
       B("rom", "❤", "Romantikere", "Gjør alt på den romantiske lista", cnt(cat("romantisk")), tot(cat("romantisk"))),
       B("foto10", "📸", "Fotografer", "Legg inn 10 bilder", photos.length, 10),
       B("hearts5", "💑", "Hjertevenner", "Gi hjerter begge to på 5 ting", both, 5),
-      B("half", "🌸", "Halvveis", "Stemple halve lista", done.length, Math.ceil(all.length / 2)),
-      B("all", "🎆", "Alt stemplet", "Stemple hele lista", done.length, all.length),
+      B("half", "🌸", "Halvveis", "Stemple halve lista", done.length, Math.ceil(total / 2)),
+      B("all", "🎆", "Alt stemplet", "Stemple hele lista", done.length, total),
     ];
-  }, [all, photos, ratings]);
+  }, [all, counted, total, photos, ratings]);
 
   useEffect(() => {
     if (items === null) return;
@@ -807,7 +836,7 @@ export function BucketApp() {
           </header>
           <section className="kb-card kb-prog" aria-label="Fremgang">
             <div className="kb-prog-top">
-              <span><b>{doneCount}</b> av {all.length} stemplet</span>
+              <span><b>{doneCount}</b> av {total} stemplet</span>
               <span className="kb-muted">{pct} %</span>
             </div>
             <div className="kb-bar"><i style={{ width: pct + "%" }} /></div>
@@ -826,26 +855,35 @@ export function BucketApp() {
                 ))}
               </div>
               <div className="kb-chips" role="group" aria-label="By og filter">
-                {CITIES.map((c) => (
+                <button
+                  type="button"
+                  className="kb-chip sm"
+                  aria-pressed={groupBy === "city"}
+                  onClick={() => { const g = groupBy === "city" ? "cat" : "city"; setGroupBy(g); writeStore("kb_group", g); }}
+                >
+                  Vis etter område
+                </button>
+                {cityList.map((c) => (
                   <button type="button" key={c} className="kb-chip sm" aria-pressed={city === c} onClick={() => setCity(city === c ? null : c)}>{c}</button>
                 ))}
                 <button type="button" className="kb-chip sm" aria-pressed={hideDone} onClick={() => setHideDone(!hideDone)}>Skjul stemplede</button>
+                <button type="button" className="kb-chip sm" aria-pressed={hideExtra} onClick={() => setHideExtra(!hideExtra)}>Skjul ekstra ideer</button>
               </div>
               {items === null ? (
                 <p className="kb-empty">Henter lista ...</p>
               ) : visible.length === 0 ? (
                 <p className="kb-empty">Ingenting igjen her 🎉</p>
               ) : (
-                CATS.filter((c) => visible.some((i) => i.category === c.id)).map((c) => {
-                  const inCat = all.filter((i) => i.category === c.id);
+                groups.filter((g) => visible.some(g.has)).map((g) => {
+                  const inG = counted.filter(g.has);
                   return (
-                    <section key={c.id}>
+                    <section key={g.key}>
                       <div className="kb-sec">
-                        <h2><span className="kb-ci" aria-hidden="true"><Ico e={c.icon} /></span>{c.label}</h2>
-                        <span>{inCat.filter((i) => i.done_at).length}/{inCat.length}</span>
+                        <h2><span className="kb-ci" aria-hidden="true"><Ico e={g.icon} /></span>{g.label}</h2>
+                        <span>{inG.filter((i) => i.done_at).length}/{inG.length}</span>
                       </div>
                       <div className="kb-list">
-                        {visible.filter((i) => i.category === c.id).map((i) => (
+                        {visible.filter(g.has).map((i) => (
                           <ItemRow key={i.id} item={i} pics={byItem.get(i.id) ?? NO_PICS} rates={byRate.get(i.id) ?? NO_RATES} code={code} onOpen={() => setSheet({ item: i, isNew: false })} onStamp={() => stamp(i)} />
                         ))}
                       </div>
