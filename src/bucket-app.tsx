@@ -346,6 +346,7 @@ export function BucketApp() {
   const [toast, setToast] = useState<string | null>(null);
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [uploading, setUploading] = useState(false);
+  const [pickId, setPickId] = useState<string | null>(null);
   const pending = useRef(0);
 
   useEffect(() => {
@@ -511,6 +512,18 @@ export function BucketApp() {
 
   const visible = all.filter((i) => (cat === "alle" || i.category === cat) && (!city || i.city === city) && !(hideDone && i.done_at));
 
+  const roll = () => {
+    const pool = all.filter((i) => !i.done_at && (!city || !i.city || i.city === city));
+    const rest = pool.filter((i) => i.id !== pickId);
+    const from = rest.length ? rest : pool;
+    if (!from.length) {
+      setToast(city ? "Ingenting igjen i " + city + " 🎉" : "Alt er stemplet 🎉");
+      return;
+    }
+    setPickId(from[Math.floor(Math.random() * from.length)].id);
+  };
+  const picked = pickId ? all.find((i) => i.id === pickId) ?? null : null;
+
   const days = useMemo(() => {
     const set = new Set<string>();
     const end = fromYmd(TRIP_END);
@@ -596,6 +609,7 @@ export function BucketApp() {
             </div>
             <div className="kb-bar"><i style={{ width: pct + "%" }} /></div>
           </section>
+          <button type="button" className="kb-dice" onClick={roll}><span aria-hidden="true">🎲 </span>Hva skal vi gjøre i dag?</button>
           {err === "net" ? <p className="kb-muted" role="status">Ingen kontakt akkurat nå. Viser sist lagrede liste.</p> : null}
 
           {tab === "liste" ? (
@@ -671,6 +685,25 @@ export function BucketApp() {
             <button type="button" className="kb-tab" aria-pressed={tab === "plan"} onClick={() => setTab("plan")}>📅 Plan</button>
           </div>
         </nav>
+        {picked && !sheet ? (
+          <div className="kb-back" onClick={() => setPickId(null)}>
+            <div className="kb-sheet kb-pick" role="dialog" aria-modal="true" aria-label="Forslag" onClick={(e) => e.stopPropagation()}>
+              <p className="kb-muted kb-pick-top">Kapybaraen foreslår{city ? " i " + city : ""}</p>
+              <div className="kb-pick-ico" key={picked.id} aria-hidden="true">{picked.icon || "🌸"}</div>
+              <h2>{picked.title}</h2>
+              <div className="kb-tags kb-pick-tags">
+                {picked.city ? <span className="kb-tag">{picked.city}</span> : null}
+                {picked.needs_booking ? <span className="kb-tag book">Må bestilles</span> : null}
+                {picked.planned_date ? <span className="kb-tag date">{dayLabel(picked.planned_date)}</span> : null}
+              </div>
+              <div className="kb-actions">
+                <button type="button" className="kb-btn ghost" onClick={roll}>Prøv en annen</button>
+                <button type="button" className="kb-btn" onClick={() => { setSheet({ item: picked, isNew: false }); setPickId(null); }}>Den tar vi!</button>
+              </div>
+              <button type="button" className="kb-pick-close" onClick={() => setPickId(null)}>Lukk</button>
+            </div>
+          </div>
+        ) : null}
         {sheet ? (
           <Sheet
             key={sheet.item.id}
