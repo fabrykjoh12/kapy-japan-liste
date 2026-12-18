@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { css } from "./styles";
+import { ICON_ART } from "./icons";
 
 const SB = "https://tvmgypjxkpwqghqzssjd.supabase.co";
 const API = SB + "/rest/v1/rpc/";
@@ -148,6 +149,16 @@ function dayLabel(s: string): string {
   return fromYmd(s).toLocaleDateString("nb-NO", { weekday: "short", day: "numeric", month: "short" });
 }
 
+function Ico({ e }: { e: string }) {
+  const art = ICON_ART[e.replace(/\uFE0F/g, "")];
+  if (!art) return <>{e}</>;
+  return (
+    <svg className="kb-svg" viewBox="0 0 48 48" aria-hidden="true">
+      <g fill="none" stroke="#3A2420" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: art }} />
+    </svg>
+  );
+}
+
 function Paw() {
   return (
     <svg viewBox="0 0 48 48" aria-hidden="true">
@@ -193,7 +204,7 @@ function ItemRow({ item, pics, code, onOpen, onStamp }: { item: Item; pics: Phot
   return (
     <div className={"kb-item" + (done ? " done" : "")}>
       <button type="button" className="kb-main" onClick={onOpen} aria-label={"Åpne " + item.title}>
-        <span className="kb-ico" aria-hidden="true">{pics.length ? <Pic code={code} name={pics[0].file + "_t.jpg"} alt="" className="kb-thumb" /> : (item.icon || "🌸")}</span>
+        <span className="kb-ico" aria-hidden="true">{pics.length ? <Pic code={code} name={pics[0].file + "_t.jpg"} alt="" className="kb-thumb" /> : <Ico e={item.icon || "🌸"} />}</span>
         <span style={{ minWidth: 0, display: "block" }}>
           <span className="kb-title">{item.title}</span>
           <span className="kb-tags">
@@ -242,7 +253,7 @@ function Sheet({
           Ikon
           <div className="kb-icons">
             {ICONS.map((ic) => (
-              <button type="button" key={ic} aria-pressed={d.icon === ic} aria-label={"Ikon " + ic} onClick={() => set({ icon: ic })}>{ic}</button>
+              <button type="button" key={ic} aria-pressed={d.icon === ic} aria-label={"Ikon " + ic} onClick={() => set({ icon: ic })}><Ico e={ic} /></button>
             ))}
           </div>
         </div>
@@ -618,7 +629,7 @@ export function BucketApp() {
                 <button type="button" className="kb-chip" aria-pressed={cat === "alle"} onClick={() => setCat("alle")}>Alle</button>
                 {CATS.map((c) => (
                   <button type="button" key={c.id} className="kb-chip" aria-pressed={cat === c.id} onClick={() => setCat(c.id)}>
-                    <span aria-hidden="true">{c.icon} </span>{c.label}
+                    <span className="kb-ci" aria-hidden="true"><Ico e={c.icon} /></span>{c.label}
                   </button>
                 ))}
               </div>
@@ -638,7 +649,7 @@ export function BucketApp() {
                   return (
                     <section key={c.id}>
                       <div className="kb-sec">
-                        <h2><span aria-hidden="true">{c.icon} </span>{c.label}</h2>
+                        <h2><span className="kb-ci" aria-hidden="true"><Ico e={c.icon} /></span>{c.label}</h2>
                         <span>{inCat.filter((i) => i.done_at).length}/{inCat.length}</span>
                       </div>
                       <div className="kb-list">
@@ -689,7 +700,7 @@ export function BucketApp() {
           <div className="kb-back" onClick={() => setPickId(null)}>
             <div className="kb-sheet kb-pick" role="dialog" aria-modal="true" aria-label="Forslag" onClick={(e) => e.stopPropagation()}>
               <p className="kb-muted kb-pick-top">Kapybaraen foreslår{city ? " i " + city : ""}</p>
-              <div className="kb-pick-ico" key={picked.id} aria-hidden="true">{picked.icon || "🌸"}</div>
+              <div className="kb-pick-ico" key={picked.id} aria-hidden="true"><Ico e={picked.icon || "🌸"} /></div>
               <h2>{picked.title}</h2>
               <div className="kb-tags kb-pick-tags">
                 {picked.city ? <span className="kb-tag">{picked.city}</span> : null}
