@@ -981,7 +981,7 @@ export function BucketApp() {
     <div className="kb" lang="nb">
       <style dangerouslySetInnerHTML={{ __html: css }} />
       {body}
-      {toast ? <div className="kb-toast" role="status">{toast}</div> : null}
+      {toast && !cheerBadge ? <div className="kb-toast" role="status">{toast}</div> : null}
     </div>
   );
 }
