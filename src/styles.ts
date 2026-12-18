@@ -99,6 +99,21 @@ span.kb-view-img{width:200px;height:200px}
 .kb-ci{display:inline-block;width:1.45em;height:1.45em;vertical-align:-.38em;margin-right:5px}
 .kb-ci .kb-svg{width:100%;height:100%}
 .kb-pick-ico .kb-svg{width:72%;height:72%}
+.kb-info{background:#fff;border:2.5px solid #BFE8D9;border-radius:18px;padding:12px 14px}
+.kb-info p{margin:0 0 8px;font-weight:600}
+.kb-info a{color:#BE2E62;font-weight:800;display:inline-block;padding:4px 0}
+.kb-rates{display:flex;flex-direction:column;gap:10px;margin-top:6px}
+.kb-rate{background:#fff;border-radius:16px;padding:10px 12px;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.kb-rate-name{font-weight:800;min-width:62px}
+.kb-hearts{display:inline-flex;gap:2px}
+.kb .kb-hearts button{width:40px;height:40px;font-size:28px;line-height:1;color:#FFC2D1}
+.kb .kb-hearts button[aria-pressed="true"]{color:#BE2E62}
+.kb-hearts.ro span{font-size:22px;line-height:1;color:#FFC2D1}
+.kb-hearts.ro span.on{color:#BE2E62}
+.kb-rate-txt{flex-basis:100%;font-weight:600;color:#7A5A55}
+.kb-rate .kb-rate-in{flex-basis:100%;margin-top:0}
+.kb-tag.love{background:#FFC2D1}
+.kb-pick-info{margin:10px 0 0;font-weight:600;color:#7A5A55}
 .kb :focus-visible{outline:3px solid #BE2E62;outline-offset:2px}
 @media (prefers-reduced-motion:reduce){.kb *,.kb *::before,.kb *::after{animation:none!important;transition:none!important}}
 `;

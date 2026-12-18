@@ -20,10 +20,17 @@ type Item = {
   done_by: string | null;
   note: string | null;
   sort: number;
+  info?: string | null;
 };
 
 type Photo = { id: string; item_id: string; file: string; added_by: string | null; created_at: string };
 const NO_PICS: Photo[] = [];
+type Rating = { item_id: string; who: string; hearts: number | null; comment: string | null };
+const NO_RATES: Rating[] = [];
+const PEOPLE = ["Sara", "Fabian"];
+function mapsUrl(it: { title: string; city: string | null }): string {
+  return "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(it.title + " " + (it.city ?? "Osaka") + " Japan");
+}
 const AUTH = { apikey: KEY, Authorization: "Bearer " + KEY };
 
 const urlCache = new Map<string, Promise<string>>();
@@ -199,7 +206,8 @@ function Capy({ asleep }: { asleep: boolean }) {
   );
 }
 
-function ItemRow({ item, pics, code, onOpen, onStamp }: { item: Item; pics: Photo[]; code: string; onOpen: () => void; onStamp: () => void }) {
+function ItemRow({ item, pics, rates, code, onOpen, onStamp }: { item: Item; pics: Photo[]; rates: Rating[]; code: string; onOpen: () => void; onStamp: () => void }) {
+  const hearts = rates.filter((r) => r.hearts);
   const done = !!item.done_at;
   return (
     <div className={"kb-item" + (done ? " done" : "")}>
@@ -213,6 +221,7 @@ function ItemRow({ item, pics, code, onOpen, onStamp }: { item: Item; pics: Phot
             {item.planned_date && !done ? <span className="kb-tag date">{dayLabel(item.planned_date)}</span> : null}
             {done && item.done_by ? <span className="kb-tag">Stemplet av {item.done_by}</span> : null}
             {pics.length ? <span className="kb-tag">📷 {pics.length}</span> : null}
+            {hearts.length ? <span className="kb-tag love">♥ {hearts.map((r) => r.who.slice(0, 1) + " " + r.hearts).join(" · ")}</span> : null}
           </span>
         </span>
       </button>
@@ -230,9 +239,10 @@ function ItemRow({ item, pics, code, onOpen, onStamp }: { item: Item; pics: Phot
 }
 
 function Sheet({
-  initial, isNew, code, pics, uploading, onAddPics, onDelPic, onSave, onDelete, onClose,
+  initial, isNew, code, pics, uploading, who, rates, onRate, onAddPics, onDelPic, onSave, onDelete, onClose,
 }: {
   initial: Item; isNew: boolean; code: string; pics: Photo[]; uploading: boolean;
+  who: string; rates: Rating[]; onRate: (hearts: number | null, comment: string | null) => void;
   onAddPics: (files: FileList) => void; onDelPic: (p: Photo) => void;
   onSave: (it: Item) => void; onDelete: (id: string) => void; onClose: () => void;
 }) {
@@ -244,7 +254,57 @@ function Sheet({
   return (
     <div className="kb-back" onClick={onClose}>
       <div className="kb-sheet" role="dialog" aria-modal="true" aria-label={isNew ? "Ny ting" : "Rediger"} onClick={(e) => e.stopPropagation()}>
-        <h2>{isNew ? "Ny ting på lista" : "Rediger"}</h2>
+        <h2>{isNew ? "Ny ting på lista" : d.title}</h2>
+        {!isNew ? (
+          <div className="kb-info">
+            {d.info ? <p>{d.info}</p> : null}
+            <a href={mapsUrl(d)} target="_blank" rel="noopener noreferrer">Finn i Google Maps ↗</a>
+          </div>
+        ) : null}
+        {!isNew && d.done_at ? (
+          <div className="kb-f">
+            Hva syntes dere?
+            <div className="kb-rates">
+              {PEOPLE.map((name) => {
+                const r = rates.find((x) => x.who === name);
+                const n0 = r?.hearts ?? 0;
+                return (
+                  <div className="kb-rate" key={name}>
+                    <span className="kb-rate-name">{name}</span>
+                    {name === who ? (
+                      <>
+                        <span className="kb-hearts" role="group" aria-label="Dine hjerter">
+                          {[1, 2, 3, 4, 5].map((n) => (
+                            <button type="button" key={n} aria-pressed={n0 >= n} aria-label={n + " av 5 hjerter"} onClick={() => onRate(n0 === n ? null : n, r?.comment ?? null)}>♥</button>
+                          ))}
+                        </span>
+                        <input
+                          type="text"
+                          className="kb-rate-in"
+                          defaultValue={r?.comment ?? ""}
+                          maxLength={200}
+                          placeholder="Én linje om hva du syntes"
+                          aria-label="Din kommentar"
+                          onBlur={(e) => {
+                            const v = e.target.value.trim() || null;
+                            if (v !== (r?.comment ?? null)) onRate(r?.hearts ?? null, v);
+                          }}
+                        />
+                      </>
+                    ) : (
+                      <>
+                        <span className="kb-hearts ro" role="img" aria-label={n0 ? n0 + " av 5 hjerter" : "Ikke vurdert ennå"}>
+                          {[1, 2, 3, 4, 5].map((n) => <span key={n} className={n0 >= n ? "on" : ""}>♥</span>)}
+                        </span>
+                        <span className="kb-rate-txt">{r?.comment || (n0 ? "" : "Ikke vurdert ennå")}</span>
+                      </>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ) : null}
         <label className="kb-f">
           Hva vil dere gjøre?
           <input type="text" value={d.title} maxLength={200} onChange={(e) => set({ title: e.target.value })} placeholder="F.eks. Spise ramen i Namba" />
@@ -358,6 +418,7 @@ export function BucketApp() {
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [uploading, setUploading] = useState(false);
   const [pickId, setPickId] = useState<string | null>(null);
+  const [ratings, setRatings] = useState<Rating[]>([]);
   const pending = useRef(0);
 
   useEffect(() => {
@@ -388,13 +449,15 @@ export function BucketApp() {
   const load = useCallback(async () => {
     if (!code) return;
     try {
-      const [data, pics] = await Promise.all([
+      const [data, pics, rates] = await Promise.all([
         rpc<Item[]>("bl_list", { p_code: code }),
         rpc<Photo[]>("bl_photos", { p_code: code }),
+        rpc<Rating[]>("bl_ratings", { p_code: code }),
       ]);
       if (pending.current === 0) {
         setItems(data);
         setPhotos(pics);
+        setRatings(rates);
         writeStore("kb_items", JSON.stringify(data));
       }
       setErr(null);
@@ -499,6 +562,31 @@ export function BucketApp() {
     }
   }, [code, load]);
 
+  const rate = useCallback(async (itemId: string, hearts: number | null, comment: string | null) => {
+    if (!code || !who) return;
+    const mine: Rating = { item_id: itemId, who, hearts, comment };
+    setRatings((prev) => [...prev.filter((r) => !(r.item_id === itemId && r.who === who)), mine]);
+    pending.current += 1;
+    try {
+      await rpc("bl_rate", { p_code: code, p_item: itemId, p_who: who, p_hearts: hearts, p_comment: comment });
+    } catch {
+      setToast("Kunne ikke lagre hjertene. Prøv igjen.");
+    } finally {
+      pending.current -= 1;
+      void load();
+    }
+  }, [code, who, load]);
+
+  const byRate = useMemo(() => {
+    const m = new Map<string, Rating[]>();
+    ratings.forEach((r) => {
+      const l = m.get(r.item_id);
+      if (l) l.push(r);
+      else m.set(r.item_id, [r]);
+    });
+    return m;
+  }, [ratings]);
+
   const byItem = useMemo(() => {
     const m = new Map<string, Photo[]>();
     photos.forEach((p) => {
@@ -512,6 +600,7 @@ export function BucketApp() {
   const stamp = (it: Item) => {
     const done = !!it.done_at;
     void save({ ...it, done_at: done ? null : new Date().toISOString(), done_by: done ? null : who });
+    if (!done) setToast("Stemplet! Åpne tingen for å gi hjerter 💕");
   };
 
   const all = useMemo(() => items ?? [], [items]);
@@ -654,7 +743,7 @@ export function BucketApp() {
                       </div>
                       <div className="kb-list">
                         {visible.filter((i) => i.category === c.id).map((i) => (
-                          <ItemRow key={i.id} item={i} pics={byItem.get(i.id) ?? NO_PICS} code={code} onOpen={() => setSheet({ item: i, isNew: false })} onStamp={() => stamp(i)} />
+                          <ItemRow key={i.id} item={i} pics={byItem.get(i.id) ?? NO_PICS} rates={byRate.get(i.id) ?? NO_RATES} code={code} onOpen={() => setSheet({ item: i, isNew: false })} onStamp={() => stamp(i)} />
                         ))}
                       </div>
                     </section>
@@ -677,7 +766,7 @@ export function BucketApp() {
                     {list.length ? (
                       <div className="kb-list">
                         {list.map((i) => (
-                          <ItemRow key={i.id} item={i} pics={byItem.get(i.id) ?? NO_PICS} code={code} onOpen={() => setSheet({ item: i, isNew: false })} onStamp={() => stamp(i)} />
+                          <ItemRow key={i.id} item={i} pics={byItem.get(i.id) ?? NO_PICS} rates={byRate.get(i.id) ?? NO_RATES} code={code} onOpen={() => setSheet({ item: i, isNew: false })} onStamp={() => stamp(i)} />
                         ))}
                       </div>
                     ) : (
@@ -707,6 +796,7 @@ export function BucketApp() {
                 {picked.needs_booking ? <span className="kb-tag book">Må bestilles</span> : null}
                 {picked.planned_date ? <span className="kb-tag date">{dayLabel(picked.planned_date)}</span> : null}
               </div>
+              {picked.info ? <p className="kb-pick-info">{picked.info}</p> : null}
               <div className="kb-actions">
                 <button type="button" className="kb-btn ghost" onClick={roll}>Prøv en annen</button>
                 <button type="button" className="kb-btn" onClick={() => { setSheet({ item: picked, isNew: false }); setPickId(null); }}>Den tar vi!</button>
@@ -723,6 +813,9 @@ export function BucketApp() {
             code={code}
             pics={byItem.get(sheet.item.id) ?? NO_PICS}
             uploading={uploading}
+            who={who}
+            rates={byRate.get(sheet.item.id) ?? NO_RATES}
+            onRate={(h, c) => void rate(sheet.item.id, h, c)}
             onAddPics={(files) => void addPics(sheet.item.id, files)}
             onDelPic={(p) => void delPic(p)}
             onClose={() => setSheet(null)}
