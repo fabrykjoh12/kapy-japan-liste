@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { css } from "./styles";
 
-const API = "https://tvmgypjxkpwqghqzssjd.supabase.co/rest/v1/rpc/";
+const SB = "https://tvmgypjxkpwqghqzssjd.supabase.co";
+const API = SB + "/rest/v1/rpc/";
+const STORE = SB + "/storage/v1/object/photos/";
 const KEY = "sb_publishable_pjguvZvqhTkPyp-e7SS-yw_QhVBNR2w";
 const TRIP_END = "2027-01-10";
 
@@ -18,6 +20,75 @@ type Item = {
   note: string | null;
   sort: number;
 };
+
+type Photo = { id: string; item_id: string; file: string; added_by: string | null; created_at: string };
+const NO_PICS: Photo[] = [];
+const AUTH = { apikey: KEY, Authorization: "Bearer " + KEY };
+
+const urlCache = new Map<string, Promise<string>>();
+function photoUrl(code: string, name: string): Promise<string> {
+  const key = code + "/" + name;
+  let p = urlCache.get(key);
+  if (!p) {
+    p = fetch(STORE + key, { headers: AUTH }).then(async (res) => {
+      if (!res.ok) throw new Error("photo " + res.status);
+      return URL.createObjectURL(await res.blob());
+    });
+    p.catch(() => urlCache.delete(key));
+    urlCache.set(key, p);
+  }
+  return p;
+}
+async function putPhoto(code: string, name: string, blob: Blob): Promise<void> {
+  const res = await fetch(STORE + code + "/" + name, {
+    method: "POST",
+    headers: { ...AUTH, "Content-Type": "image/jpeg" },
+    body: blob,
+  });
+  if (!res.ok) throw new Error("upload " + res.status);
+}
+function dropPhoto(code: string, name: string): Promise<unknown> {
+  return fetch(STORE + code + "/" + name, { method: "DELETE", headers: AUTH }).catch(() => null);
+}
+async function toJpeg(file: Blob, max: number, quality: number): Promise<Blob> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error("image"));
+      el.src = url;
+    });
+    const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight, 1));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("canvas");
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("blob"))), "image/jpeg", quality);
+    });
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+function newId(): string {
+  return typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : "10000000-1000-4000-8000-100000000000".replace(/[018]/g, (c) => (Number(c) ^ (Math.random() * 16) >> (Number(c) / 4)).toString(16));
+}
+
+function Pic({ code, name, alt, className }: { code: string; name: string; alt: string; className: string }) {
+  const [src, setSrc] = useState<string | null>(null);
+  useEffect(() => {
+    let on = true;
+    setSrc(null);
+    photoUrl(code, name).then((u) => { if (on) setSrc(u); }).catch(() => undefined);
+    return () => { on = false; };
+  }, [code, name]);
+  return src ? <img className={className} src={src} alt={alt} /> : <span className={className + " kb-ph"} aria-hidden="true" />;
+}
 
 const CATS = [
   { id: "steder", label: "Steder", icon: "🏯" },
@@ -117,12 +188,12 @@ function Capy({ asleep }: { asleep: boolean }) {
   );
 }
 
-function ItemRow({ item, onOpen, onStamp }: { item: Item; onOpen: () => void; onStamp: () => void }) {
+function ItemRow({ item, pics, code, onOpen, onStamp }: { item: Item; pics: Photo[]; code: string; onOpen: () => void; onStamp: () => void }) {
   const done = !!item.done_at;
   return (
     <div className={"kb-item" + (done ? " done" : "")}>
       <button type="button" className="kb-main" onClick={onOpen} aria-label={"Åpne " + item.title}>
-        <span className="kb-ico" aria-hidden="true">{item.icon || "🌸"}</span>
+        <span className="kb-ico" aria-hidden="true">{pics.length ? <Pic code={code} name={pics[0].file + "_t.jpg"} alt="" className="kb-thumb" /> : (item.icon || "🌸")}</span>
         <span style={{ minWidth: 0, display: "block" }}>
           <span className="kb-title">{item.title}</span>
           <span className="kb-tags">
@@ -130,6 +201,7 @@ function ItemRow({ item, onOpen, onStamp }: { item: Item; onOpen: () => void; on
             {item.needs_booking && !done ? <span className="kb-tag book">Må bestilles</span> : null}
             {item.planned_date && !done ? <span className="kb-tag date">{dayLabel(item.planned_date)}</span> : null}
             {done && item.done_by ? <span className="kb-tag">Stemplet av {item.done_by}</span> : null}
+            {pics.length ? <span className="kb-tag">📷 {pics.length}</span> : null}
           </span>
         </span>
       </button>
@@ -147,10 +219,13 @@ function ItemRow({ item, onOpen, onStamp }: { item: Item; onOpen: () => void; on
 }
 
 function Sheet({
-  initial, isNew, onSave, onDelete, onClose,
+  initial, isNew, code, pics, uploading, onAddPics, onDelPic, onSave, onDelete, onClose,
 }: {
-  initial: Item; isNew: boolean; onSave: (it: Item) => void; onDelete: (id: string) => void; onClose: () => void;
+  initial: Item; isNew: boolean; code: string; pics: Photo[]; uploading: boolean;
+  onAddPics: (files: FileList) => void; onDelPic: (p: Photo) => void;
+  onSave: (it: Item) => void; onDelete: (id: string) => void; onClose: () => void;
 }) {
+  const [view, setView] = useState<Photo | null>(null);
   const [d, setD] = useState<Item>(initial);
   const [confirmDel, setConfirmDel] = useState(false);
   const set = (patch: Partial<Item>) => setD((prev) => ({ ...prev, ...patch }));
@@ -198,6 +273,44 @@ function Sheet({
           Notat
           <textarea value={d.note ?? ""} maxLength={2000} onChange={(e) => set({ note: e.target.value || null })} placeholder="Tips, adresse, minner ..." />
         </label>
+        {isNew ? (
+          <p className="kb-muted" style={{ margin: "12px 0 0" }}>Lagre først, så kan dere legge til bilder.</p>
+        ) : (
+          <div className="kb-f">
+            Bilder
+            <div className="kb-pics">
+              {pics.map((p) => (
+                <button type="button" key={p.id} className="kb-pic" onClick={() => setView(p)} aria-label="Vis bilde">
+                  <Pic code={code} name={p.file + "_t.jpg"} alt="" className="kb-pic-img" />
+                </button>
+              ))}
+              <label className="kb-pic kb-pic-add">
+                <input
+                  className="kb-sr"
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  disabled={uploading}
+                  onChange={(e) => {
+                    if (e.target.files && e.target.files.length) onAddPics(e.target.files);
+                    e.target.value = "";
+                  }}
+                />
+                <span aria-hidden="true">{uploading ? "…" : "+"}</span>
+                <span className="kb-sr">{uploading ? "Laster opp" : "Legg til bilde"}</span>
+              </label>
+            </div>
+          </div>
+        )}
+        {view ? (
+          <div className="kb-view" onClick={() => setView(null)}>
+            <Pic code={code} name={view.file + ".jpg"} alt="Bilde fra turen" className="kb-view-img" />
+            <div className="kb-view-bar" onClick={(e) => e.stopPropagation()}>
+              <button type="button" className="kb-btn danger" onClick={() => { onDelPic(view); setView(null); }}>Slett bilde</button>
+              <button type="button" className="kb-btn" onClick={() => setView(null)}>Lukk</button>
+            </div>
+          </div>
+        ) : null}
         {d.done_at ? (
           <div className="kb-stamped">
             🐾 Stemplet {new Date(d.done_at).toLocaleDateString("nb-NO", { day: "numeric", month: "long" })}
@@ -231,6 +344,8 @@ export function BucketApp() {
   const [hideDone, setHideDone] = useState(false);
   const [sheet, setSheet] = useState<{ item: Item; isNew: boolean } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [photos, setPhotos] = useState<Photo[]>([]);
+  const [uploading, setUploading] = useState(false);
   const pending = useRef(0);
 
   useEffect(() => {
@@ -261,9 +376,13 @@ export function BucketApp() {
   const load = useCallback(async () => {
     if (!code) return;
     try {
-      const data = await rpc<Item[]>("bl_list", { p_code: code });
+      const [data, pics] = await Promise.all([
+        rpc<Item[]>("bl_list", { p_code: code }),
+        rpc<Photo[]>("bl_photos", { p_code: code }),
+      ]);
       if (pending.current === 0) {
         setItems(data);
+        setPhotos(pics);
         writeStore("kb_items", JSON.stringify(data));
       }
       setErr(null);
@@ -311,6 +430,13 @@ export function BucketApp() {
 
   const remove = useCallback(async (id: string) => {
     setItems((prev) => (prev ?? []).filter((x) => x.id !== id));
+    if (code) {
+      photos.filter((p) => p.item_id === id).forEach((p) => {
+        void dropPhoto(code, p.file + ".jpg");
+        void dropPhoto(code, p.file + "_t.jpg");
+      });
+    }
+    setPhotos((prev) => prev.filter((p) => p.item_id !== id));
     pending.current += 1;
     try {
       await rpc("bl_delete", { p_code: code, p_id: id });
@@ -320,7 +446,56 @@ export function BucketApp() {
       pending.current -= 1;
       void load();
     }
+  }, [code, load, photos]);
+
+  const addPics = useCallback(async (itemId: string, files: FileList) => {
+    if (!code) return;
+    const list = Array.from(files).slice(0, 10);
+    setUploading(true);
+    pending.current += 1;
+    try {
+      for (const f of list) {
+        const id = newId();
+        const [full, thumb] = await Promise.all([toJpeg(f, 1600, 0.82), toJpeg(f, 320, 0.72)]);
+        await putPhoto(code, id + ".jpg", full);
+        await putPhoto(code, id + "_t.jpg", thumb);
+        const row = await rpc<Photo>("bl_photo_add", { p_code: code, p_item: itemId, p_file: id, p_by: who });
+        setPhotos((prev) => [...prev, row]);
+      }
+    } catch {
+      setToast("Kunne ikke laste opp bildet. Prøv igjen.");
+    } finally {
+      pending.current -= 1;
+      setUploading(false);
+      void load();
+    }
+  }, [code, who, load]);
+
+  const delPic = useCallback(async (p: Photo) => {
+    if (!code) return;
+    setPhotos((prev) => prev.filter((x) => x.id !== p.id));
+    pending.current += 1;
+    try {
+      await rpc("bl_photo_del", { p_code: code, p_id: p.id });
+      void dropPhoto(code, p.file + ".jpg");
+      void dropPhoto(code, p.file + "_t.jpg");
+    } catch {
+      setToast("Kunne ikke slette bildet. Prøv igjen.");
+    } finally {
+      pending.current -= 1;
+      void load();
+    }
   }, [code, load]);
+
+  const byItem = useMemo(() => {
+    const m = new Map<string, Photo[]>();
+    photos.forEach((p) => {
+      const l = m.get(p.item_id);
+      if (l) l.push(p);
+      else m.set(p.item_id, [p]);
+    });
+    return m;
+  }, [photos]);
 
   const stamp = (it: Item) => {
     const done = !!it.done_at;
@@ -347,9 +522,7 @@ export function BucketApp() {
   }, [all, today]);
 
   const newItem = () => {
-    const id = typeof crypto !== "undefined" && "randomUUID" in crypto
-      ? crypto.randomUUID()
-      : "10000000-1000-4000-8000-100000000000".replace(/[018]/g, (c) => (Number(c) ^ (Math.random() * 16) >> (Number(c) / 4)).toString(16));
+    const id = newId();
     setSheet({
       isNew: true,
       item: { id, category: cat === "alle" ? "steder" : cat, city, title: "", icon: "🌸", needs_booking: false, planned_date: null, done_at: null, done_by: null, note: null, sort: 2000 },
@@ -456,7 +629,7 @@ export function BucketApp() {
                       </div>
                       <div className="kb-list">
                         {visible.filter((i) => i.category === c.id).map((i) => (
-                          <ItemRow key={i.id} item={i} onOpen={() => setSheet({ item: i, isNew: false })} onStamp={() => stamp(i)} />
+                          <ItemRow key={i.id} item={i} pics={byItem.get(i.id) ?? NO_PICS} code={code} onOpen={() => setSheet({ item: i, isNew: false })} onStamp={() => stamp(i)} />
                         ))}
                       </div>
                     </section>
@@ -479,7 +652,7 @@ export function BucketApp() {
                     {list.length ? (
                       <div className="kb-list">
                         {list.map((i) => (
-                          <ItemRow key={i.id} item={i} onOpen={() => setSheet({ item: i, isNew: false })} onStamp={() => stamp(i)} />
+                          <ItemRow key={i.id} item={i} pics={byItem.get(i.id) ?? NO_PICS} code={code} onOpen={() => setSheet({ item: i, isNew: false })} onStamp={() => stamp(i)} />
                         ))}
                       </div>
                     ) : (
@@ -503,6 +676,11 @@ export function BucketApp() {
             key={sheet.item.id}
             initial={sheet.item}
             isNew={sheet.isNew}
+            code={code}
+            pics={byItem.get(sheet.item.id) ?? NO_PICS}
+            uploading={uploading}
+            onAddPics={(files) => void addPics(sheet.item.id, files)}
+            onDelPic={(p) => void delPic(p)}
             onClose={() => setSheet(null)}
             onSave={(it) => { setSheet(null); void save(it); }}
             onDelete={(id) => { setSheet(null); void remove(id); }}
