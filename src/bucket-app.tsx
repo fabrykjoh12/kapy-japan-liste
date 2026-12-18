@@ -247,7 +247,7 @@ function ItemRow({ item, pics, rates, code, onOpen, onStamp }: { item: Item; pic
             {item.planned_date && !done ? <span className="kb-tag date">{dayLabel(item.planned_date)}</span> : null}
             {done && item.done_by ? <span className="kb-tag">Stemplet av {item.done_by}</span> : null}
             {pics.length ? <span className="kb-tag">📷 {pics.length}</span> : null}
-            {hearts.length ? <span className="kb-tag love">♥ {hearts.map((r) => r.who.slice(0, 1) + " " + r.hearts).join(" · ")}</span> : null}
+            {done && hearts.length ? <span className="kb-tag love">♥ {hearts.map((r) => r.who.slice(0, 1) + " " + r.hearts).join(" · ")}</span> : null}
           </span>
         </span>
       </button>
