@@ -28,6 +28,11 @@ const NO_PICS: Photo[] = [];
 type Rating = { item_id: string; who: string; hearts: number | null; comment: string | null };
 const NO_RATES: Rating[] = [];
 const PEOPLE = ["Sara", "Fabian"];
+const LEVEL_AT = [0, 1, 10, 25, 40];
+const LEVEL_NAMES = ["Søvnig kapybara", "Våken kapybara", "Blomsterkapybara", "Skjerfkapybara", "Stjernekapybara", "Kongekapybara"];
+const HOLY = ["⛩", "🙏", "🌟", "🛕", "🦁"];
+const CONFETTI = ["#FF8FAB", "#FFD166", "#BFE8D9", "#BE2E62"];
+type Badge = { id: string; icon: string; name: string; desc: string; cur: number; goal: number; got: boolean };
 function mapsUrl(it: { title: string; city: string | null }): string {
   return "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(it.title + " " + (it.city ?? "Osaka") + " Japan");
 }
@@ -178,11 +183,17 @@ function Paw() {
   );
 }
 
-function Capy({ asleep }: { asleep: boolean }) {
+function Capy({ asleep, level = 1 }: { asleep: boolean; level?: number }) {
   return (
     <svg viewBox="0 0 120 96" role="img" aria-label="Rosa kapybara med yuzu på hodet">
-      <circle cx="60" cy="16" r="11" fill="#FFD166" />
-      <ellipse cx="67" cy="6" rx="6" ry="3" fill="#7CC6A4" transform="rotate(-25 67 6)" />
+      {level >= 5 ? (
+        <path d="M43 24l3-17 9 9 5-12 5 12 9-9 3 17z" fill="#FFD166" stroke="#E2A04E" strokeWidth="2" strokeLinejoin="round" />
+      ) : (
+        <>
+          <circle cx="60" cy="16" r="11" fill="#FFD166" />
+          <ellipse cx="67" cy="6" rx="6" ry="3" fill="#7CC6A4" transform="rotate(-25 67 6)" />
+        </>
+      )}
       <circle cx="34" cy="30" r="9" fill="#E58FA6" />
       <circle cx="86" cy="30" r="9" fill="#E58FA6" />
       <rect x="18" y="24" width="84" height="66" rx="31" fill="#FFB3C6" />
@@ -202,6 +213,21 @@ function Capy({ asleep }: { asleep: boolean }) {
       )}
       <ellipse cx="29" cy="60" rx="6" ry="4" fill="#FF8FAB" />
       <ellipse cx="91" cy="60" rx="6" ry="4" fill="#FF8FAB" />
+      {level >= 3 ? <path d="M27 79q33 10 66 0v8q-33 10-66 0z" fill="#E85D75" /> : null}
+      {level >= 2 ? (
+        <g transform="translate(89 30)">
+          {[0, 72, 144, 216, 288].map((a) => (
+            <ellipse key={a} cx="0" cy="-6" rx="3.6" ry="5" fill="#fff" stroke="#FF8FAB" strokeWidth="1.2" transform={"rotate(" + a + ")"} />
+          ))}
+          <circle r="2.6" fill="#FFD166" />
+        </g>
+      ) : null}
+      {level >= 4 ? (
+        <g fill="#FFD166">
+          <path d="M12 12q1 7 8 8-7 1-8 8-1-7-8-8 7-1 8-8z" />
+          <path d="M108 36q1 5 6 6-5 1-6 6-1-5-6-6 5-1 6-6z" />
+        </g>
+      ) : null}
     </svg>
   );
 }
@@ -409,7 +435,7 @@ export function BucketApp() {
   const [who, setWho] = useState<string | null>(null);
   const [items, setItems] = useState<Item[] | null>(null);
   const [err, setErr] = useState<"bad" | "net" | null>(null);
-  const [tab, setTab] = useState<"liste" | "plan">("liste");
+  const [tab, setTab] = useState<"liste" | "plan" | "minner">("liste");
   const [cat, setCat] = useState("alle");
   const [city, setCity] = useState<string | null>(null);
   const [hideDone, setHideDone] = useState(false);
@@ -419,6 +445,8 @@ export function BucketApp() {
   const [uploading, setUploading] = useState(false);
   const [pickId, setPickId] = useState<string | null>(null);
   const [ratings, setRatings] = useState<Rating[]>([]);
+  const [cheer, setCheer] = useState<string | null>(null);
+  const [wallPic, setWallPic] = useState<Photo | null>(null);
   const pending = useRef(0);
 
   useEffect(() => {
@@ -612,6 +640,61 @@ export function BucketApp() {
 
   const visible = all.filter((i) => (cat === "alle" || i.category === cat) && (!city || i.city === city) && !(hideDone && i.done_at));
 
+  let level = LEVEL_AT.filter((n) => doneCount >= n).length - 1;
+  if (all.length > 0 && doneCount >= all.length) level = 5;
+  const nextAt = level < 4 ? LEVEL_AT[level + 1] : level === 4 ? all.length : null;
+
+  const badges = useMemo<Badge[]>(() => {
+    const done = all.filter((i) => i.done_at);
+    const cnt = (f: (i: Item) => boolean) => done.filter(f).length;
+    const tot = (f: (i: Item) => boolean) => all.filter(f).length;
+    const cat = (c: string) => (i: Item) => i.category === c;
+    const inCity = (c: string) => (i: Item) => i.city === c;
+    const holy = (i: Item) => HOLY.includes((i.icon ?? "").replace(/\uFE0F/g, ""));
+    const both = all.filter((i) => PEOPLE.every((n) => ratings.some((r) => r.item_id === i.id && r.who === n && r.hearts))).length;
+    const B = (id: string, icon: string, name: string, desc: string, cur: number, goal: number): Badge =>
+      ({ id, icon, name, desc, cur: Math.min(cur, goal), goal, got: goal > 0 && cur >= goal });
+    return [
+      B("first", "✨", "Første stempel", "Stemple den første tingen", done.length, 1),
+      B("mat5", "🍜", "Matmons", "Smak 5 ting fra matlista", cnt(cat("mat")), 5),
+      B("matall", "🍣", "Alt smakt", "Smak alt på matlista", cnt(cat("mat")), tot(cat("mat"))),
+      B("holy3", "⛩", "Tempelløper", "Besøk 3 templer eller helligdommer", cnt(holy), 3),
+      B("osaka", "🏯", "Osaka fullført", "Stemple alt i Osaka", cnt(inCity("Osaka")), tot(inCity("Osaka"))),
+      B("kyoto", "🎋", "Kyoto fullført", "Stemple alt i Kyoto", cnt(inCity("Kyoto")), tot(inCity("Kyoto"))),
+      B("nara", "🦌", "Nara fullført", "Stemple alt i Nara", cnt(inCity("Nara")), tot(inCity("Nara"))),
+      B("opp5", "🎢", "Eventyrere", "Gjør 5 opplevelser", cnt(cat("opplevelser")), 5),
+      B("shop5", "🛍", "Shoppingproffer", "Stemple 5 shoppingting", cnt(cat("shopping")), 5),
+      B("rom", "❤", "Romantikere", "Gjør alt på den romantiske lista", cnt(cat("romantisk")), tot(cat("romantisk"))),
+      B("foto10", "📸", "Fotografer", "Legg inn 10 bilder", photos.length, 10),
+      B("hearts5", "💑", "Hjertevenner", "Gi hjerter begge to på 5 ting", both, 5),
+      B("half", "🌸", "Halvveis", "Stemple halve lista", done.length, Math.ceil(all.length / 2)),
+      B("all", "🎆", "Alt stemplet", "Stemple hele lista", done.length, all.length),
+    ];
+  }, [all, photos, ratings]);
+
+  useEffect(() => {
+    if (items === null) return;
+    const got = badges.filter((b) => b.got).map((b) => b.id);
+    const raw = readStore("kb_badges");
+    if (raw === null) {
+      writeStore("kb_badges", JSON.stringify(got));
+      return;
+    }
+    let seen: string[] = [];
+    try {
+      seen = JSON.parse(raw) as string[];
+    } catch {
+      /* ignore */
+    }
+    const fresh = got.filter((id) => !seen.includes(id));
+    if (fresh.length) {
+      writeStore("kb_badges", JSON.stringify([...seen, ...fresh]));
+      setCheer(fresh[0]);
+    }
+  }, [badges, items]);
+  const cheerBadge = cheer ? badges.find((b) => b.id === cheer) ?? null : null;
+  const wallItem = wallPic ? all.find((i) => i.id === wallPic.item_id) ?? null : null;
+
   const roll = () => {
     const pool = all.filter((i) => !i.done_at && (!city || !i.city || i.city === city));
     const rest = pool.filter((i) => i.id !== pickId);
@@ -694,12 +777,13 @@ export function BucketApp() {
       <>
         <div className="kb-wrap">
           <header className="kb-hero">
-            <Capy asleep={doneCount === 0} />
+            <Capy asleep={doneCount === 0} level={level} />
             <div>
               <h1>Vår Japan-liste</h1>
               <p>
                 {daysLeft > 0 ? `${daysLeft} dager igjen sammen` : daysLeft === 0 ? "Siste dag sammen" : "For en tur!"}
               </p>
+              <p className="kb-lvl">{LEVEL_NAMES[level]}{nextAt !== null && nextAt > doneCount ? " · " + (nextAt - doneCount) + " til neste nivå" : ""}</p>
             </div>
           </header>
           <section className="kb-card kb-prog" aria-label="Fremgang">
@@ -751,7 +835,7 @@ export function BucketApp() {
                 })
               )}
             </>
-          ) : (
+          ) : tab === "plan" ? (
             <>
               <div className="kb-sec">
                 <h2>Planen vår</h2>
@@ -776,15 +860,81 @@ export function BucketApp() {
                 );
               })}
             </>
+          ) : (
+            <>
+              <div className="kb-sec">
+                <h2>Merker</h2>
+                <span>{badges.filter((b) => b.got).length}/{badges.length}</span>
+              </div>
+              <div className="kb-badges">
+                {badges.map((b) => (
+                  <div key={b.id} className={"kb-badge" + (b.got ? " got" : "")}>
+                    <div className="kb-badge-ico" aria-hidden="true"><Ico e={b.icon} /></div>
+                    <b>{b.name}</b>
+                    <span>{b.desc}</span>
+                    <span className="kb-badge-n">{b.got ? "Klart! 🎉" : b.cur + " av " + b.goal}</span>
+                  </div>
+                ))}
+              </div>
+              <div className="kb-sec">
+                <h2>Bildene våre</h2>
+                <span>{photos.length}</span>
+              </div>
+              {photos.length ? (
+                <div className="kb-wall">
+                  {[...photos].reverse().map((p) => (
+                    <button type="button" key={p.id} className="kb-pic" onClick={() => setWallPic(p)} aria-label={"Vis bilde fra " + (all.find((i) => i.id === p.item_id)?.title ?? "turen")}>
+                      <Pic code={code} name={p.file + "_t.jpg"} alt="" className="kb-pic-img" />
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <p className="kb-empty">Ingen bilder ennå. Åpne en ting på lista og legg til det første.</p>
+              )}
+            </>
           )}
         </div>
         <nav className="kb-nav" aria-label="Meny">
           <div>
             <button type="button" className="kb-tab" aria-pressed={tab === "liste"} onClick={() => setTab("liste")}>🐾 Liste</button>
-            <button type="button" className="kb-add" onClick={newItem} aria-label="Legg til ny ting">+</button>
             <button type="button" className="kb-tab" aria-pressed={tab === "plan"} onClick={() => setTab("plan")}>📅 Plan</button>
+            <button type="button" className="kb-add" onClick={newItem} aria-label="Legg til ny ting">+</button>
+            <button type="button" className="kb-tab" aria-pressed={tab === "minner"} onClick={() => setTab("minner")}>🏅 Minner</button>
           </div>
         </nav>
+        {cheerBadge ? (
+          <div className="kb-back" onClick={() => setCheer(null)}>
+            <div className="kb-confetti" aria-hidden="true">
+              {Array.from({ length: 18 }, (_, n) => (
+                <i key={n} style={{ left: n * 5.5 + 2 + "%", animationDelay: (n % 6) * 0.12 + "s", background: CONFETTI[n % 4] }} />
+              ))}
+            </div>
+            <div className="kb-sheet kb-pick" role="dialog" aria-modal="true" aria-label="Nytt merke" onClick={(e) => e.stopPropagation()}>
+              <p className="kb-muted kb-pick-top">Nytt merke!</p>
+              <div className="kb-pick-ico" aria-hidden="true"><Ico e={cheerBadge.icon} /></div>
+              <h2>{cheerBadge.name}</h2>
+              <p className="kb-pick-info">{cheerBadge.desc}</p>
+              <div className="kb-actions">
+                <button type="button" className="kb-btn" onClick={() => setCheer(null)}>Hurra!</button>
+              </div>
+            </div>
+          </div>
+        ) : null}
+        {wallPic && !sheet ? (
+          <div className="kb-view" onClick={() => setWallPic(null)}>
+            <Pic code={code} name={wallPic.file + ".jpg"} alt="Bilde fra turen" className="kb-view-img" />
+            <p className="kb-view-cap">
+              {wallItem ? wallItem.title + " · " : ""}
+              {new Date(wallPic.created_at).toLocaleDateString("nb-NO", { day: "numeric", month: "long" })}
+            </p>
+            <div className="kb-view-bar" onClick={(e) => e.stopPropagation()}>
+              {wallItem ? (
+                <button type="button" className="kb-btn ghost" onClick={() => { setSheet({ item: wallItem, isNew: false }); setWallPic(null); }}>Åpne tingen</button>
+              ) : null}
+              <button type="button" className="kb-btn" onClick={() => setWallPic(null)}>Lukk</button>
+            </div>
+          </div>
+        ) : null}
         {picked && !sheet ? (
           <div className="kb-back" onClick={() => setPickId(null)}>
             <div className="kb-sheet kb-pick" role="dialog" aria-modal="true" aria-label="Forslag" onClick={(e) => e.stopPropagation()}>
