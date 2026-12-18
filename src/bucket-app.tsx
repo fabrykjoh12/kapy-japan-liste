@@ -120,6 +120,7 @@ const ICONS = [
   "🍜", "🍣", "🐙", "🍢", "🍓", "🍰", "🍙", "🥩",
   "🛍️", "🎁", "💄", "👕", "🎰", "🚄", "🗻", "❄️",
   "❤️", "🌇", "🕯️", "🎥", "🗺️", "✨", "🎆", "🐹",
+  "🎡", "🍶", "🚤", "🥟", "🐟", "🍡", "📖", "🪆",
 ];
 
 function readStore(key: string): string | null {
@@ -880,7 +881,7 @@ export function BucketApp() {
                     <section key={g.key}>
                       <div className="kb-sec">
                         <h2><span className="kb-ci" aria-hidden="true"><Ico e={g.icon} /></span>{g.label}</h2>
-                        <span>{inG.filter((i) => i.done_at).length}/{inG.length}</span>
+                        <span>{inG.length ? inG.filter((i) => i.done_at).length + "/" + inG.length : "ekstra ideer"}</span>
                       </div>
                       <div className="kb-list">
                         {visible.filter(g.has).map((i) => (
