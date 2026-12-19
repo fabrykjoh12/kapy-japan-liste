@@ -137,6 +137,33 @@ span.kb-view-img{width:200px;height:200px}
 .kb-subs-h{display:block;margin-bottom:2px}
 .kb-subs{margin:0 0 8px;padding-left:20px;font-weight:600}
 .kb-subs li{margin:2px 0}
+.kb .kb-tab{display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:12.5px;line-height:1.2;padding:4px 0}
+.kb .kb-tab span:first-child{font-size:19px;line-height:1.1}
+.kb-quest{background:#fff;border:2.5px solid #FFC2D1;border-radius:24px;padding:14px;margin-bottom:14px;box-shadow:0 4px 0 #FFC2D1}
+.kb-quest.done{border-color:#FFD166;box-shadow:0 4px 0 #FFD166}
+.kb .kb-quest-head{display:flex;align-items:center;gap:12px;text-align:left;width:100%}
+.kb-quest-head .kb-title{font-family:"Baloo 2",sans-serif;font-size:20px;line-height:1.15}
+.kb-quest-n{display:block;font-weight:700;font-size:14px}
+.kb-quest-info{margin:10px 0 0;font-weight:600;color:#7A5A55;font-size:14.5px}
+.kb-qlist{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
+.kb-qlist li{display:flex;align-items:center;gap:12px;background:#FFF1F3;border-radius:18px;padding:8px 12px 8px 8px}
+.kb-qlist li.got{background:#EAF7F1}
+.kb .kb-qpic{flex:none;width:56px;height:56px;border-radius:14px;overflow:hidden;display:grid;place-items:center;background:#fff;border:2.5px dashed #FF8FAB;font-size:24px;position:relative;cursor:pointer}
+.kb-qlist li.got .kb-qpic{border:2.5px solid #7CC6A4}
+.kb-qimg{width:100%;height:100%;object-fit:cover;display:block}
+.kb-qadd:focus-within{outline:3px solid #BE2E62;outline-offset:2px}
+.kb-qtext{flex:1;font-weight:700}
+.kb-qcheck{flex:none;width:28px;height:28px;border-radius:50%;background:#2E8B6B;color:#fff;display:grid;place-items:center;font-weight:800}
+.kb-quest-foot{display:flex;align-items:center;gap:12px;margin-top:12px}
+.kb-quest-foot .kb-bar{flex:1;margin-top:0}
+.kb .kb-quest-rm{display:block;margin:6px auto 0;font-size:14px}
+.kb-today-empty{text-align:center;display:flex;flex-direction:column;gap:10px;margin-bottom:14px}
+.kb-today-empty p{margin:0;font-weight:800;font-size:18px}
+.kb .kb-today-empty .kb-btn{flex:none}
+.kb .kb-more{width:100%;flex:none;margin-bottom:8px}
+.kb .kb-pickrow{width:100%;text-align:left}
+.kb-pickplus{flex:none;width:36px;height:36px;border-radius:50%;background:#BE2E62;color:#fff;display:grid;place-items:center;font-size:22px;font-weight:800}
+.kb-choose{max-height:48dvh;overflow:auto;margin-top:10px;padding:2px}
 .kb :focus-visible{outline:3px solid #BE2E62;outline-offset:2px}
 @media (prefers-reduced-motion:reduce){.kb *,.kb *::before,.kb *::after{animation:none!important;transition:none!important}}
 `;

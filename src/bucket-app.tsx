@@ -25,11 +25,21 @@ type Item = {
   subs?: string[] | null;
 };
 
-type Photo = { id: string; item_id: string; file: string; added_by: string | null; created_at: string };
+type Photo = { id: string; item_id: string; file: string; added_by: string | null; created_at: string; quest?: string | null };
 const NO_PICS: Photo[] = [];
 type Rating = { item_id: string; who: string; hearts: number | null; comment: string | null };
 const NO_RATES: Rating[] = [];
 const PEOPLE = ["Sara", "Fabian"];
+const DEFAULT_QUESTS: Record<string, string[]> = {
+  steder: ["Stedet slik dere så det", "Dere to her", "En detalj dere la merke til"],
+  opplevelser: ["Midt i opplevelsen", "Dere to", "Det morsomste øyeblikket"],
+  mat: ["Maten før første bit", "Første bit", "Stedet dere spiste"],
+  shopping: ["Det kuleste dere fant", "Noe dere kjøpte", "Butikken"],
+  romantisk: ["Dere to", "Utsikten eller stemningen"],
+};
+function questsOf(it: Item): string[] {
+  return it.subs && it.subs.length ? it.subs : DEFAULT_QUESTS[it.category] ?? [];
+}
 const LEVEL_AT = [0, 1, 10, 25, 40];
 const LEVEL_NAMES = ["Søvnig kapybara", "Våken kapybara", "Blomsterkapybara", "Skjerfkapybara", "Stjernekapybara", "Kongekapybara"];
 const HOLY = ["⛩", "🙏", "🌟", "🛕", "🦁"];
@@ -269,6 +279,69 @@ function ItemRow({ item, pics, rates, code, onOpen, onStamp }: { item: Item; pic
   );
 }
 
+function QuestCard({
+  item, pics, code, busy, onAdd, onView, onOpen, onStamp, onRemove,
+}: {
+  item: Item; pics: Photo[]; code: string; busy: string | null;
+  onAdd: (quest: string, files: FileList) => void; onView: (p: Photo) => void;
+  onOpen: () => void; onStamp: () => void; onRemove: () => void;
+}) {
+  const quests = questsOf(item);
+  const done = !!item.done_at;
+  const got = quests.filter((q) => pics.some((p) => p.quest === q)).length;
+  return (
+    <section className={"kb-quest" + (done ? " done" : "")}>
+      <button type="button" className="kb-quest-head" onClick={onOpen} aria-label={"Åpne " + item.title}>
+        <span className="kb-ico" aria-hidden="true"><Ico e={item.icon || "🌸"} /></span>
+        <span>
+          <span className="kb-title">{item.title}</span>
+          <span className="kb-muted kb-quest-n">{got} av {quests.length} bildeoppdrag{done ? " · stemplet" : ""}</span>
+        </span>
+      </button>
+      {item.info ? <p className="kb-quest-info">{item.info}</p> : null}
+      <ul className="kb-qlist">
+        {quests.map((q) => {
+          const p = pics.find((x) => x.quest === q);
+          const loading = busy === item.id + "|" + q;
+          return (
+            <li key={q} className={p ? "got" : ""}>
+              {p ? (
+                <button type="button" className="kb-qpic" onClick={() => onView(p)} aria-label={"Vis bildet: " + q}>
+                  <Pic code={code} name={p.file + "_t.jpg"} alt="" className="kb-qimg" />
+                </button>
+              ) : (
+                <label className="kb-qpic kb-qadd">
+                  <input
+                    className="kb-sr"
+                    type="file"
+                    accept="image/*"
+                    disabled={busy !== null}
+                    onChange={(e) => {
+                      if (e.target.files && e.target.files.length) onAdd(q, e.target.files);
+                      e.target.value = "";
+                    }}
+                  />
+                  <span aria-hidden="true">{loading ? "…" : "📷"}</span>
+                  <span className="kb-sr">{loading ? "Laster opp" : "Ta bilde: " + q}</span>
+                </label>
+              )}
+              <span className="kb-qtext">{q}</span>
+              {p ? <span className="kb-qcheck" aria-hidden="true">✓</span> : null}
+            </li>
+          );
+        })}
+      </ul>
+      <div className="kb-quest-foot">
+        <span className="kb-bar"><i style={{ width: (quests.length ? Math.round((got / quests.length) * 100) : 0) + "%" }} /></span>
+        <button type="button" className={"kb-paw" + (done ? " on" : "")} onClick={onStamp} aria-pressed={done} aria-label={done ? "Fjern stempel på " + item.title : "Stemple " + item.title}>
+          <Paw />
+        </button>
+      </div>
+      {!done ? <button type="button" className="kb-link kb-quest-rm" onClick={onRemove}>Ikke i dag likevel</button> : null}
+    </section>
+  );
+}
+
 function Sheet({
   initial, isNew, code, pics, uploading, who, rates, onRate, onAddPics, onDelPic, onSave, onDelete, onClose,
 }: {
@@ -291,7 +364,7 @@ function Sheet({
             {d.info ? <p>{d.info}</p> : null}
             {d.subs && d.subs.length ? (
               <>
-                <b className="kb-subs-h">Gjør dette her</b>
+                <b className="kb-subs-h">Bildeoppdrag her</b>
                 <ul className="kb-subs">
                   {d.subs.map((t) => <li key={t}>{t}</li>)}
                 </ul>
@@ -448,7 +521,7 @@ export function BucketApp() {
   const [who, setWho] = useState<string | null>(null);
   const [items, setItems] = useState<Item[] | null>(null);
   const [err, setErr] = useState<"bad" | "net" | null>(null);
-  const [tab, setTab] = useState<"liste" | "plan" | "minner">("liste");
+  const [tab, setTab] = useState<"idag" | "liste" | "plan" | "minner">("idag");
   const [cat, setCat] = useState("alle");
   const [city, setCity] = useState<string | null>(null);
   const [hideDone, setHideDone] = useState(false);
@@ -461,6 +534,9 @@ export function BucketApp() {
   const [pickId, setPickId] = useState<string | null>(null);
   const [ratings, setRatings] = useState<Rating[]>([]);
   const [cheer, setCheer] = useState<string | null>(null);
+  const [chooser, setChooser] = useState(false);
+  const [chooserQ, setChooserQ] = useState("");
+  const [upQuest, setUpQuest] = useState<string | null>(null);
   const [wallPic, setWallPic] = useState<Photo | null>(null);
   const pending = useRef(0);
 
@@ -569,10 +645,11 @@ export function BucketApp() {
     }
   }, [code, load, photos]);
 
-  const addPics = useCallback(async (itemId: string, files: FileList) => {
+  const addPics = useCallback(async (itemId: string, files: FileList, quest: string | null = null) => {
     if (!code) return;
-    const list = Array.from(files).slice(0, 10);
+    const list = Array.from(files).slice(0, quest ? 1 : 10);
     setUploading(true);
+    if (quest) setUpQuest(itemId + "|" + quest);
     pending.current += 1;
     try {
       for (const f of list) {
@@ -580,17 +657,29 @@ export function BucketApp() {
         const [full, thumb] = await Promise.all([toJpeg(f, 1600, 0.82), toJpeg(f, 320, 0.72)]);
         await putPhoto(code, id + ".jpg", full);
         await putPhoto(code, id + "_t.jpg", thumb);
-        const row = await rpc<Photo>("bl_photo_add", { p_code: code, p_item: itemId, p_file: id, p_by: who });
+        const row = await rpc<Photo>("bl_photo_add2", { p_code: code, p_item: itemId, p_file: id, p_by: who, p_quest: quest });
         setPhotos((prev) => [...prev, row]);
+      }
+      if (quest) {
+        const it = (items ?? []).find((x) => x.id === itemId);
+        if (it && !it.done_at) {
+          const have = new Set(photos.filter((p) => p.item_id === itemId && p.quest).map((p) => p.quest as string));
+          have.add(quest);
+          if (questsOf(it).every((q) => have.has(q))) {
+            void save({ ...it, done_at: new Date().toISOString(), done_by: who });
+            setToast("Alle bildeoppdrag fullført. Stemplet! 🐾");
+          }
+        }
       }
     } catch {
       setToast("Kunne ikke laste opp bildet. Prøv igjen.");
     } finally {
       pending.current -= 1;
       setUploading(false);
+      setUpQuest(null);
       void load();
     }
-  }, [code, who, load]);
+  }, [code, who, load, items, photos, save]);
 
   const delPic = useCallback(async (p: Photo) => {
     if (!code) return;
@@ -671,6 +760,11 @@ export function BucketApp() {
         { key: "overalt", label: "Hvor som helst", icon: "🗺", has: (i: Item) => !i.city },
       ]
     : CATS.map((c) => ({ key: c.id, label: c.label, icon: c.icon, has: (i: Item) => i.category === c.id }));
+
+  const todayItems = all.filter((i) => i.planned_date === today || (!!i.done_at && ymd(new Date(i.done_at)) === today));
+  const chooserList = chooser
+    ? all.filter((i) => !i.done_at && i.planned_date !== today && (i.title + " " + (i.city ?? "")).toLowerCase().includes(chooserQ.trim().toLowerCase())).slice(0, 60)
+    : [];
 
   const doneDays = useMemo(() => {
     const m = new Map<string, Item[]>();
@@ -845,7 +939,38 @@ export function BucketApp() {
           <button type="button" className="kb-dice" onClick={roll}><span aria-hidden="true">🎲 </span>Hva skal vi gjøre i dag?</button>
           {err === "net" ? <p className="kb-muted" role="status">Ingen kontakt akkurat nå. Viser sist lagrede liste.</p> : null}
 
-          {tab === "liste" ? (
+          {tab === "idag" ? (
+            <>
+              <div className="kb-sec">
+                <h2>I dag</h2>
+                <span>{dayLabel(today)}</span>
+              </div>
+              {todayItems.length === 0 ? (
+                <div className="kb-card kb-today-empty">
+                  <p>Hva skal dere finne på i dag?</p>
+                  <button type="button" className="kb-btn" onClick={() => { setChooserQ(""); setChooser(true); }}>Velg dagens eventyr</button>
+                  <span className="kb-muted">Eller trykk på terningen over og la kapybaraen velge.</span>
+                </div>
+              ) : null}
+              {todayItems.map((i) => (
+                <QuestCard
+                  key={i.id}
+                  item={i}
+                  pics={byItem.get(i.id) ?? NO_PICS}
+                  code={code}
+                  busy={uploading ? upQuest ?? "" : null}
+                  onAdd={(q, files) => void addPics(i.id, files, q)}
+                  onView={(ph) => setWallPic(ph)}
+                  onOpen={() => setSheet({ item: i, isNew: false })}
+                  onStamp={() => stamp(i)}
+                  onRemove={() => void save({ ...i, planned_date: null })}
+                />
+              ))}
+              {todayItems.length ? (
+                <button type="button" className="kb-btn ghost kb-more" onClick={() => { setChooserQ(""); setChooser(true); }}>+ Legg til mer i dag</button>
+              ) : null}
+            </>
+          ) : tab === "liste" ? (
             <>
               <div className="kb-chips" role="group" aria-label="Kategori">
                 <button type="button" className="kb-chip" aria-pressed={cat === "alle"} onClick={() => setCat("alle")}>Alle</button>
@@ -981,12 +1106,40 @@ export function BucketApp() {
         </div>
         <nav className="kb-nav" aria-label="Meny">
           <div>
-            <button type="button" className="kb-tab" aria-pressed={tab === "liste"} onClick={() => setTab("liste")}>🐾 Liste</button>
-            <button type="button" className="kb-tab" aria-pressed={tab === "plan"} onClick={() => setTab("plan")}>📅 Plan</button>
+            <button type="button" className="kb-tab" aria-pressed={tab === "idag"} onClick={() => setTab("idag")}><span aria-hidden="true">☀️</span><span>I dag</span></button>
+            <button type="button" className="kb-tab" aria-pressed={tab === "liste"} onClick={() => setTab("liste")}><span aria-hidden="true">🐾</span><span>Liste</span></button>
             <button type="button" className="kb-add" onClick={newItem} aria-label="Legg til ny ting">+</button>
-            <button type="button" className="kb-tab" aria-pressed={tab === "minner"} onClick={() => setTab("minner")}>🏅 Minner</button>
+            <button type="button" className="kb-tab" aria-pressed={tab === "plan"} onClick={() => setTab("plan")}><span aria-hidden="true">📅</span><span>Plan</span></button>
+            <button type="button" className="kb-tab" aria-pressed={tab === "minner"} onClick={() => setTab("minner")}><span aria-hidden="true">🏅</span><span>Minner</span></button>
           </div>
         </nav>
+        {chooser ? (
+          <div className="kb-back" onClick={() => setChooser(false)}>
+            <div className="kb-sheet" role="dialog" aria-modal="true" aria-label="Velg dagens eventyr" onClick={(e) => e.stopPropagation()}>
+              <h2>Hva gjør dere i dag?</h2>
+              <label className="kb-f" style={{ marginTop: 0 }}>
+                Søk
+                <input type="text" value={chooserQ} onChange={(e) => setChooserQ(e.target.value)} placeholder="F.eks. Nara eller ramen" />
+              </label>
+              <div className="kb-list kb-choose">
+                {chooserList.map((i) => (
+                  <button type="button" key={i.id} className="kb-item kb-pickrow" onClick={() => void save({ ...i, planned_date: today })}>
+                    <span className="kb-ico" aria-hidden="true"><Ico e={i.icon || "🌸"} /></span>
+                    <span style={{ flex: 1, minWidth: 0 }}>
+                      <span className="kb-title">{i.title}</span>
+                      {i.city ? <span className="kb-tags"><span className="kb-tag">{i.city}</span></span> : null}
+                    </span>
+                    <span className="kb-pickplus" aria-hidden="true">+</span>
+                  </button>
+                ))}
+                {chooserList.length === 0 ? <p className="kb-empty">Fant ingenting. Prøv et annet ord.</p> : null}
+              </div>
+              <div className="kb-actions">
+                <button type="button" className="kb-btn" onClick={() => setChooser(false)}>Ferdig</button>
+              </div>
+            </div>
+          </div>
+        ) : null}
         {cheerBadge ? (
           <div className="kb-back" onClick={() => setCheer(null)}>
             <div className="kb-confetti" aria-hidden="true">
@@ -1009,10 +1162,11 @@ export function BucketApp() {
           <div className="kb-view" onClick={() => setWallPic(null)}>
             <Pic code={code} name={wallPic.file + ".jpg"} alt="Bilde fra turen" className="kb-view-img" />
             <p className="kb-view-cap">
-              {wallItem ? wallItem.title + " · " : ""}
+              {[wallPic.quest, wallItem ? wallItem.title : null].filter(Boolean).join(" – ")}{" · "}
               {new Date(wallPic.created_at).toLocaleDateString("nb-NO", { day: "numeric", month: "long" })}
             </p>
             <div className="kb-view-bar" onClick={(e) => e.stopPropagation()}>
+              <button type="button" className="kb-btn danger" onClick={() => { void delPic(wallPic); setWallPic(null); }}>Slett</button>
               {wallItem ? (
                 <button type="button" className="kb-btn ghost" onClick={() => { setSheet({ item: wallItem, isNew: false }); setWallPic(null); }}>Åpne tingen</button>
               ) : null}
@@ -1034,7 +1188,7 @@ export function BucketApp() {
               {picked.info ? <p className="kb-pick-info">{picked.info}</p> : null}
               <div className="kb-actions">
                 <button type="button" className="kb-btn ghost" onClick={roll}>Prøv en annen</button>
-                <button type="button" className="kb-btn" onClick={() => { setSheet({ item: picked, isNew: false }); setPickId(null); }}>Den tar vi!</button>
+                <button type="button" className="kb-btn" onClick={() => { void save({ ...picked, planned_date: today }); setTab("idag"); setPickId(null); }}>Den tar vi i dag!</button>
               </div>
               <button type="button" className="kb-pick-close" onClick={() => setPickId(null)}>Lukk</button>
             </div>
